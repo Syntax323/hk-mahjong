@@ -50,5 +50,6 @@ export const RULE_NOTES = [
   'Payment (New Style, discarder pays all): self-pick — everyone pays the table amount; win on a discard — only the discarder pays, at 2×.',
   'East (dealer) pays 2× and receives 2× when winning. 13+ Fan is the limit (384 points).',
   'Minimum Fan: you cannot declare a win unless your hand meets the table minimum (set in game options).',
+  'Short-handed tables (this game’s own variants, not from the club sheets): 3 players removes Characters 2–8; 2 players also removes Dots 2–8. Neither has Seung (chow). Seats are East/South(/West), fan and payments are unchanged, and a self-pick is paid by everyone else at the table.',
   'Dealer stays on a dealer win or a draw; otherwise the deal passes to the right. A round ends when the deal returns to the initial dealer.',
 ];

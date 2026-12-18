@@ -182,12 +182,12 @@ export function scoreFlowerWin(flowers, seatWind) {
  * selfDrawn: all pay; discard: discarder pays 2x ("discarder pays all").
  * East (dealer) pays 2x, receives 2x when winning.
  */
-export function computePayments({ winner, fan, selfDrawn, discarder, dealer }) {
+export function computePayments({ winner, fan, selfDrawn, discarder, dealer, numPlayers = 4 }) {
   const pts = basePoints(fan);
-  const delta = [0, 0, 0, 0];
+  const delta = new Array(numPlayers).fill(0);
   const mult = (payer) => (payer === dealer || winner === dealer ? 2 : 1);
   if (selfDrawn) {
-    for (let s = 0; s < 4; s++) if (s !== winner) {
+    for (let s = 0; s < numPlayers; s++) if (s !== winner) {
       const p = pts * mult(s);
       delta[s] -= p; delta[winner] += p;
     }

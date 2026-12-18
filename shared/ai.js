@@ -12,6 +12,7 @@ function countsFromIds(ids) {
 
 function visibleCounts(view, seat) {
   const c = new Array(NUM_KINDS).fill(0);
+  for (const k of view.removedKinds || []) c[k] = 4; // not in this variant's wall
   const add = (t) => { const k = kindOf(t); if (k < NUM_KINDS) c[k]++; };
   view.players.forEach((p, s) => {
     p.discards.forEach((d) => { if (!d.claimed) add(d.tile); });

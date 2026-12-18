@@ -12,6 +12,7 @@ export const DEFAULT_SETTINGS = {
   turnTimeout: 0,     // seconds a human has to act (0 = unlimited); on timeout the AI plays for them
   autoNext: 0,        // seconds before the next hand starts automatically (0 = wait for players)
   startScore: 0,
+  players: 4,         // 4 = standard; 3 or 2 = short-handed variants (see game.js)
 };
 
 export function normalizeSettings(s = {}) {
@@ -23,6 +24,7 @@ export function normalizeSettings(s = {}) {
   o.turnTimeout = Math.max(0, Math.min(300, Number(o.turnTimeout) || 0));
   o.autoNext = Math.max(0, Math.min(120, Number(o.autoNext) || 0));
   o.startScore = Number(o.startScore) || 0;
+  o.players = [2, 3, 4].includes(Number(o.players)) ? Number(o.players) : 4;
   return o;
 }
 
@@ -35,7 +37,9 @@ export class Table {
     this.settings = normalizeSettings(settings);
     this.seats = seats.map((s) => ({ name: s.name, type: s.type, level: s.level || this.settings.aiLevel, away: false }));
     this.onUpdate = onUpdate || (() => {});
-    this.scores = [0, 1, 2, 3].map(() => this.settings.startScore);
+    this.n = this.seats.length;
+    this.settings.players = this.n;
+    this.scores = this.seats.map(() => this.settings.startScore);
     this.seedBase = seed ?? ((Math.random() * 2 ** 32) >>> 0);
     this.timers = new Set();
     this.version = 0;
@@ -44,7 +48,7 @@ export class Table {
   }
 
   start() {
-    this.initialDealer = Math.floor(Math.random() * 4);
+    this.initialDealer = Math.floor(Math.random() * this.n);
     this.dealer = this.initialDealer;
     this.roundWind = 0;
     this.handNo = 0;
@@ -68,7 +72,7 @@ export class Table {
     this.ready = new Set();
     this.lastResult = null;
     this.hand = new Hand({
-      dealer: this.dealer, roundWind: this.roundWind, minFan: this.settings.minFan,
+      dealer: this.dealer, roundWind: this.roundWind, minFan: this.settings.minFan, numPlayers: this.n,
       seed: (this.seedBase + this.handNo * 7919) >>> 0,
     });
     this.phase = 'playing';
@@ -101,12 +105,12 @@ export class Table {
 
   settle() {
     const r = this.hand.result;
-    let delta = [0, 0, 0, 0];
+    let delta = new Array(this.n).fill(0);
     if (r.type === 'win') {
-      delta = computePayments({ winner: r.winner, fan: r.fan, selfDrawn: r.selfDrawn, discarder: r.discarder, dealer: this.dealer });
+      delta = computePayments({ winner: r.winner, fan: r.fan, selfDrawn: r.selfDrawn, discarder: r.discarder, dealer: this.dealer, numPlayers: this.n });
       r.points = basePoints(r.fan);
     }
-    for (let s = 0; s < 4; s++) this.scores[s] += delta[s];
+    for (let s = 0; s < this.n; s++) this.scores[s] += delta[s];
     r.payments = delta;
     r.handNo = this.handNo;
     r.roundWind = this.roundWind;
@@ -115,7 +119,7 @@ export class Table {
     this.lastResult = r;
     // dealer rotation
     if (r.type === 'win' && r.winner !== this.dealer) {
-      this.dealer = (this.dealer + 1) % 4;
+      this.dealer = (this.dealer + 1) % this.n;
       if (this.dealer === this.initialDealer) this.roundWind++;
     }
     this.phase = this.roundWind >= this.settings.rounds ? 'gameOver' : 'handOver';
@@ -124,7 +128,7 @@ export class Table {
 
   checkNext() {
     if (this.phase !== 'handOver') return;
-    const humans = [0, 1, 2, 3].filter((s) => !this.aiControlled(s));
+    const humans = this.seats.map((_, s) => s).filter((s) => !this.aiControlled(s));
     if (humans.every((s) => this.ready.has(s))) this.newHand();
   }
 
@@ -132,7 +136,7 @@ export class Table {
     this.version++;
     const v = this.version;
     if (this.phase === 'playing') {
-      for (let s = 0; s < 4; s++) {
+      for (let s = 0; s < this.n; s++) {
         const opts = this.hand.optionsFor(s);
         if (!opts) continue;
         if (this.aiControlled(s)) {

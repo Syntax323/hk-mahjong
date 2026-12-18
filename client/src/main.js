@@ -106,7 +106,7 @@ function startLocal() {
   stopGame();
   const st = { ...prefs.local };
   S.mode = 'local';
-  const names = ['Mei', 'Kwan', 'Lok'];
+  const names = ['Mei', 'Kwan', 'Lok'].slice(0, (st.players || 4) - 1);
   S.table = new Table({
     settings: st,
     seats: [{ name: prefs.name, type: 'human' }, ...names.map((n) => ({ name: n, type: 'ai', level: st.aiLevel }))],
@@ -322,6 +322,7 @@ function select(label, value, options, onchange) {
 function checkbox(label, obj, key, onchange) {
   return h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !!obj[key], onchange: (e) => { obj[key] = e.target.checked; savePrefs(); onchange?.(obj[key]); } }), label);
 }
+const PLAYERS = [[4, '4 players (standard)'], [3, '3 players: no Characters 2–8, no Seung'], [2, '2 players: no Characters or Dots 2–8, no Seung']];
 const ROUNDS = [[1, 'East round only'], [2, 'East + South'], [4, 'Full game (4 rounds)']];
 const LEVELS = [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']];
 const TIMERS = [[0, 'Off'], [15, '15 seconds'], [30, '30 seconds'], [60, '60 seconds']];
@@ -330,6 +331,7 @@ function renderLocalSetup() {
   const L = prefs.local;
   return h('div', { class: 'page' }, header('Play vs AI', () => { S.screen = 'menu'; render(); }),
     h('div', { class: 'panel narrow' },
+      select('Players', L.players || 4, PLAYERS, (v) => { L.players = +v; savePrefs(); }),
       minFanField(L, savePrefs),
       select('Game length', L.rounds, ROUNDS, (v) => { L.rounds = +v; savePrefs(); }),
       select('AI strength', L.aiLevel, LEVELS, (v) => { L.aiLevel = v; savePrefs(); }),
@@ -377,11 +379,12 @@ function renderLobby() {
         h('table', { class: 'grid' },
           h('tr', {}, h('th', {}, 'Table'), h('th', {}, 'Code'), h('th', {}, 'Players'), h('th', {}, 'Min fan'), h('th', {}, 'Status'), h('th')),
           ...(S.rooms.length ? S.rooms.map((r) => h('tr', {},
-            h('td', {}, r.name), h('td', {}, r.code), h('td', {}, `${r.humans} / ${r.open} open`), h('td', {}, r.minFan), h('td', {}, r.started ? 'Playing' : 'Waiting'),
+            h('td', {}, r.name), h('td', {}, r.code), h('td', {}, `${r.players || 4}P · ${r.humans} seated, ${r.open} open`), h('td', {}, r.minFan), h('td', {}, r.started ? 'Playing' : 'Waiting'),
             h('td', {}, h('button', { class: 'btn small', disabled: r.started || !r.open, onclick: () => S.net.send('joinRoom', { code: r.code }) }, 'Join'))))
             : [h('tr', {}, h('td', { colspan: 6, class: 'muted' }, 'No open tables.'))]))),
       h('div', { class: 'panel' },
         h('h3', {}, 'Create table'),
+        select('Players', R.players || 4, PLAYERS, (v) => { R.players = +v; savePrefs(); }),
         minFanField(R, savePrefs),
         select('Game length', R.rounds, ROUNDS, (v) => { R.rounds = +v; savePrefs(); }),
         select('AI strength', R.aiLevel, LEVELS, (v) => { R.aiLevel = v; savePrefs(); }),
@@ -389,7 +392,7 @@ function renderLobby() {
         checkbox('Fill empty seats with AI at start', R, 'aiFill'),
         checkbox('AI plays for disconnected players', R, 'aiTakeover'),
         checkbox('List in lobby', R, 'isPublic'),
-        h('button', { class: 'btn primary', onclick: () => S.net.send('createRoom', { settings: { minFan: R.minFan, rounds: R.rounds, aiLevel: R.aiLevel, turnTimeout: R.turnTimeout, autoNext: R.autoNext }, aiFill: R.aiFill, aiTakeover: R.aiTakeover, isPublic: R.isPublic }) }, 'Create table'))));
+        h('button', { class: 'btn primary', onclick: () => S.net.send('createRoom', { settings: { players: R.players || 4, minFan: R.minFan, rounds: R.rounds, aiLevel: R.aiLevel, turnTimeout: R.turnTimeout, autoNext: R.autoNext }, aiFill: R.aiFill, aiTakeover: R.aiTakeover, isPublic: R.isPublic }) }, 'Create table'))));
 }
 
 function renderRoom() {
@@ -410,6 +413,7 @@ function renderRoom() {
             S.isHost && i !== S.seat && s.type !== 'empty' ? h('button', { class: 'btn small', onclick: () => S.net.send('setSeat', { seat: i, type: 'empty' }) }, s.type === 'ai' ? 'Remove' : 'Kick') : null))))),
       h('div', { class: 'panel' }, h('h3', {}, 'Rules'),
         S.isHost ? [
+          select('Players', set.players || 4, PLAYERS, (v) => upd({ settings: { players: +v } })),
           minFanField(set, () => upd({ settings: { minFan: set.minFan } })),
           select('Game length', set.rounds, ROUNDS, (v) => upd({ settings: { rounds: +v } })),
           select('AI strength', set.aiLevel, LEVELS, (v) => upd({ settings: { aiLevel: v } })),
@@ -419,6 +423,7 @@ function renderRoom() {
           h('button', { class: 'btn primary big', onclick: () => S.net.send('start') }, 'Start game'),
         ] : [
           h('table', { class: 'grid' },
+            h('tr', {}, h('td', {}, 'Players'), h('td', {}, PLAYERS.find((x) => x[0] === (set.players || 4))?.[1])),
             h('tr', {}, h('td', {}, 'Minimum fan'), h('td', {}, set.minFan)),
             h('tr', {}, h('td', {}, 'Game length'), h('td', {}, ROUNDS.find((x) => x[0] === set.rounds)?.[1] || set.rounds)),
             h('tr', {}, h('td', {}, 'AI strength'), h('td', {}, set.aiLevel)),
@@ -498,8 +503,10 @@ function settingsBody() {
 }
 
 // ---------------- game table ----------------
-const POS = ['b', 'r', 't', 'l']; // relative position from your seat
-const posOf = (v, s) => POS[(s - v.you + 4) % 4];
+// Where each seat sits, relative to you (b = you at the bottom; play passes counter-clockwise).
+const POS_BY_COUNT = { 4: ['b', 'r', 't', 'l'], 3: ['b', 'r', 'l'], 2: ['b', 't'] };
+const seatsOf = (v) => v.players.map((_, s) => s);
+const posOf = (v, s) => { const n = v.players.length; return POS_BY_COUNT[n][(s - v.you + n) % n]; };
 
 function renderGame() {
   const v = S.view;
@@ -510,14 +517,14 @@ function renderGame() {
       h('button', { class: 'mb', onclick: () => { S.overlay = 'scores'; render(); } }, 'Scores'),
       h('button', { class: 'mb', onclick: () => { S.overlay = 'rules'; render(); } }, 'Fan table'),
       h('button', { class: 'mb', onclick: () => { S.overlay = 'settings'; render(); } }, 'Settings'),
-      h('span', { class: 'mb-title' }, S.mode === 'net' ? `Table ${S.room?.code || ''} · ` : 'Offline · ', `Min ${v.minFan} fan · ${ROUNDS.find((x) => x[0] === v.settings.rounds)?.[1] || ''}`)),
+      h('span', { class: 'mb-title' }, S.mode === 'net' ? `Table ${S.room?.code || ''} · ` : 'Offline · ', `${v.players.length} players · Min ${v.minFan} fan · ${ROUNDS.find((x) => x[0] === v.settings.rounds)?.[1] || ''}`)),
     h('div', { class: 'stage', id: 'stage' },
       h('div', { class: 'table', id: 'table' },
-        ...[0, 1, 2, 3].map((s) => sideEl(v, s)),
+        ...seatsOf(v).map((s) => sideEl(v, s)),
         centerPanel(v),
         boardActions(v),
         ...calloutsEl(v)),
-      ...[0, 1, 2, 3].map((s) => seatPlate(v, s)),
+      ...seatsOf(v).map((s) => seatPlate(v, s)),
       logBox(),
       actionPanel(v)));
 }
@@ -642,10 +649,11 @@ function startTileDrag(e, t, el) {
 }
 
 function centerPanel(v) {
-  const dealerNo = ((v.dealer - (v.initialDealer ?? v.dealer) + 4) % 4) + 1;
+  const n = v.players.length;
+  const dealerNo = ((v.dealer - (v.initialDealer ?? v.dealer) + n) % n) + 1;
   const turnSeat = v.tablePhase === 'playing' ? (v.phase === 'turn' ? v.turn : v.pendingTile?.from) : null;
   return h('div', { class: 'center' },
-    ...[0, 1, 2, 3].map((s) => {
+    ...seatsOf(v).map((s) => {
       const p = v.players[s];
       return h('div', { class: `cside pos-${posOf(v, s)}${turnSeat === s ? ' turn' : ''}` },
         h('span', { class: 'cscore' }, v.seats[s].score),
@@ -684,16 +692,17 @@ function handAnalysis(v) {
   const kinds = me.hand.map(kindOf);
   const total = kinds.length + me.melds.length * 3;
   const c = countsOf(kinds);
+  const gone = new Set(v.removedKinds || []); // not in this variant's wall
   if (total === 14) {
     const res = new Map();
     for (let k = 0; k < 34; k++) if (c[k]) {
-      c[k]--; const w = waits(c, me.melds.length); c[k]++;
+      c[k]--; const w = waits(c, me.melds.length).filter((x) => !gone.has(x)); c[k]++;
       if (w.length) res.set(k, w);
     }
     return { mode: 'discard', ready: res };
   }
   if (total === 13) {
-    const w = waits(c, me.melds.length);
+    const w = waits(c, me.melds.length).filter((x) => !gone.has(x));
     return {
       mode: 'waits',
       waits: w.map((k) => {
@@ -731,7 +740,7 @@ function boardActions(v) {
 // Short labels ("Pong", "Win!") shown on the table in front of the player who made the call.
 function calloutsEl(v) {
   const now = Date.now();
-  return [0, 1, 2, 3].map((s) => {
+  return seatsOf(v).map((s) => {
     const c = S.callouts[s];
     if (!c || c.until < now) return null;
     return h('div', { class: `callout pos-${posOf(v, s)} ${c.cls || ''}` }, c.text);

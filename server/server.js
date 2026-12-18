@@ -64,7 +64,7 @@ export function startServer({ port = 8787, host = '0.0.0.0', staticDir = null, l
       code: r.code, name: r.name, started: !!r.table,
       humans: r.seats.filter((s) => s.type === 'human').length,
       open: r.seats.filter((s) => s.type === 'empty').length,
-      minFan: r.settings.minFan, rounds: r.settings.rounds,
+      minFan: r.settings.minFan, rounds: r.settings.rounds, players: r.seats.length,
     }));
   }
 
@@ -124,9 +124,26 @@ export function startServer({ port = 8787, host = '0.0.0.0', staticDir = null, l
     }, 15 * 60 * 1000);
   }
 
+  // Change the number of seats (2-4). Seated players are kept (moved up if needed); AI seats go first.
+  function resizeSeats(room, n) {
+    if (room.seats.length === n) return;
+    const humans = room.seats.filter((x) => x.type === 'human');
+    if (humans.length > n) throw new Error(`${humans.length} players are seated: too many for a ${n}-player table`);
+    if (n > room.seats.length) {
+      while (room.seats.length < n) room.seats.push({ type: 'empty' });
+      return;
+    }
+    let seats = room.seats.slice();
+    // drop empties first, then AI seats, from the end
+    for (const kind of ['empty', 'ai']) {
+      for (let i = seats.length - 1; i >= 0 && seats.length > n; i--) if (seats[i].type === kind) seats.splice(i, 1);
+    }
+    room.seats = seats;
+  }
+
   function startTable(room) {
     room.table?.destroy();
-    for (let i = 0; i < 4; i++) if (room.seats[i].type === 'empty') {
+    for (let i = 0; i < room.seats.length; i++) if (room.seats[i].type === 'empty') {
       if (!room.aiFill) throw new Error('Need 4 players (or enable "Fill empty seats with AI")');
       room.seats[i] = { type: 'ai', name: `Bot ${i + 1}`, level: room.settings.aiLevel, token: null };
     }
@@ -166,9 +183,10 @@ export function startServer({ port = 8787, host = '0.0.0.0', staticDir = null, l
         code, name: cleanName(m.name || `${c.name}'s table`).slice(0, 30), hostToken: c.token,
         isPublic: m.isPublic !== false, aiFill: m.aiFill !== false, aiTakeover: m.aiTakeover !== false,
         settings: normalizeSettings({ aiDelay: 900, ...m.settings }),
-        seats: [{ type: 'human', name: c.name, token: c.token }, { type: 'empty' }, { type: 'empty' }, { type: 'empty' }],
+        seats: [{ type: 'human', name: c.name, token: c.token }],
         table: null,
       };
+      resizeSeats(room, room.settings.players);
       rooms.set(code, room);
       c.room = code;
       log(`room ${code} created by ${c.name}`);
@@ -196,7 +214,7 @@ export function startServer({ port = 8787, host = '0.0.0.0', staticDir = null, l
     sit(ws, c, m) {
       const room = rooms.get(c.room); if (!room || room.table) throw new Error('Cannot change seats now');
       const to = Number(m.seat), from = seatOf(room, c.token);
-      if (!(to >= 0 && to < 4) || room.seats[to].type !== 'empty') throw new Error('Seat taken');
+      if (!(to >= 0 && to < room.seats.length) || room.seats[to].type !== 'empty') throw new Error('Seat taken');
       room.seats[to] = room.seats[from]; room.seats[from] = { type: 'empty' };
       broadcastRoom(room);
     },
@@ -205,7 +223,7 @@ export function startServer({ port = 8787, host = '0.0.0.0', staticDir = null, l
       if (room.hostToken !== c.token) throw new Error('Only the host can do that');
       if (room.table && room.table.phase !== 'gameOver') throw new Error('Game in progress');
       const s = Number(m.seat);
-      if (!(s >= 0 && s < 4) || room.seats[s].token === c.token) throw new Error('Bad seat');
+      if (!(s >= 0 && s < room.seats.length) || room.seats[s].token === c.token) throw new Error('Bad seat');
       if (m.type === 'ai') room.seats[s] = { type: 'ai', name: `Bot ${s + 1}`, level: ['easy', 'normal', 'hard'].includes(m.level) ? m.level : room.settings.aiLevel, token: null };
       else {
         const kicked = room.seats[s];
@@ -218,7 +236,11 @@ export function startServer({ port = 8787, host = '0.0.0.0', staticDir = null, l
       const room = rooms.get(c.room); if (!room) throw new Error('No room');
       if (room.hostToken !== c.token) throw new Error('Only the host can change settings');
       if (room.table && room.table.phase !== 'gameOver') throw new Error('Game in progress');
-      if (m.settings) room.settings = normalizeSettings({ ...room.settings, ...m.settings });
+      if (m.settings) {
+        const next = normalizeSettings({ ...room.settings, ...m.settings });
+        resizeSeats(room, next.players);
+        room.settings = next;
+      }
       for (const k of ['aiFill', 'aiTakeover', 'isPublic']) if (k in m) room[k] = !!m[k];
       if (m.name) room.name = cleanName(m.name).slice(0, 30);
       broadcastRoom(room);

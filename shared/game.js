@@ -4,7 +4,14 @@ import { kindOf, isBonus, makeRng, shuffle, countsOf, sortTiles, NUM_KINDS } fro
 import { isComplete } from './hand.js';
 import { scoreHand, scoreFlowerWin } from './scoring.js';
 
-const next = (s) => (s + 1) % 4;
+// Tiles taken out for short-handed variants (kinds): 3 players drop Characters 2-8,
+// 2 players also drop Dots 2-8. Short-handed games have no Seung (chow).
+export function removedKindsFor(n) {
+  const out = [];
+  if (n <= 3) for (let k = 1; k <= 7; k++) out.push(k);
+  if (n <= 2) for (let k = 10; k <= 16; k++) out.push(k);
+  return out;
+}
 
 export class Hand {
   /**
@@ -14,9 +21,13 @@ export class Hand {
     this.dealer = opts.dealer;
     this.roundWind = opts.roundWind;
     this.minFan = opts.minFan ?? 0;
+    this.n = [2, 3, 4].includes(opts.numPlayers) ? opts.numPlayers : 4;
+    this.allowChow = this.n === 4;
+    this.removedKinds = removedKindsFor(this.n);
     this.rng = makeRng(opts.seed ?? (Math.random() * 2 ** 32) >>> 0);
-    this.wall = shuffle(Array.from({ length: 144 }, (_, i) => i), this.rng);
-    this.players = [0, 1, 2, 3].map(() => ({
+    const removed = new Set(this.removedKinds);
+    this.wall = shuffle(Array.from({ length: 144 }, (_, i) => i).filter((id) => !removed.has(kindOf(id))), this.rng);
+    this.players = Array.from({ length: this.n }, () => ({
       hand: [], melds: [], flowers: [], discards: [], drawCount: 0,
     }));
     this.log = [];
@@ -31,8 +42,10 @@ export class Hand {
     this.deal();
   }
 
-  seatWind(s) { return (s - this.dealer + 4) % 4; }
+  seatWind(s) { return (s - this.dealer + this.n) % this.n; }
+  next(s) { return (s + 1) % this.n; }
   get wallCount() { return this.wall.length; }
+  claimOrder(from) { return Array.from({ length: this.n - 1 }, (_, i) => (from + 1 + i) % this.n); }
 
   event(e) { this.log.push(e); }
 
@@ -40,8 +53,8 @@ export class Hand {
   drawBack() { return this.wall.length ? this.wall.pop() : null; }
 
   deal() {
-    for (let r = 0; r < 13; r++) for (let i = 0; i < 4; i++) {
-      const s = (this.dealer + i) % 4;
+    for (let r = 0; r < 13; r++) for (let i = 0; i < this.n; i++) {
+      const s = (this.dealer + i) % this.n;
       this.players[s].hand.push(this.drawFront());
     }
     this.players[this.dealer].hand.push(this.drawFront());
@@ -49,8 +62,8 @@ export class Hand {
     let changed = true;
     while (changed) {
       changed = false;
-      for (let i = 0; i < 4; i++) {
-        const s = (this.dealer + i) % 4;
+      for (let i = 0; i < this.n; i++) {
+        const s = (this.dealer + i) % this.n;
         const p = this.players[s];
         for (const t of p.hand.slice()) {
           if (isBonus(kindOf(t))) {
@@ -175,7 +188,7 @@ export class Hand {
     if (this.wall.length > 0) {
       if (counts[k] >= 2) o.pong = true;
       if (counts[k] >= 3) o.kong = true;
-      if (s === next(discarder) && k < 27) {
+      if (this.allowChow && s === this.next(discarder) && k < 27) {
         const r = k % 9;
         if (r >= 2 && counts[k - 2] && counts[k - 1]) o.chows.push(k - 2);
         if (r >= 1 && r <= 7 && counts[k - 1] && counts[k + 1]) o.chows.push(k - 1);
@@ -248,7 +261,7 @@ export class Hand {
         // Others may rob the kong
         const options = {};
         let any = false;
-        for (let q = 0; q < 4; q++) if (q !== s) {
+        for (let q = 0; q < this.n; q++) if (q !== s) {
           const sc = this.discardWinScore(q, tile, { robbing: true });
           if (sc && sc.fan >= this.minFan) { options[q] = { kind: 'rob', tile, from: s, win: { fan: sc.fan } }; any = true; }
         }
@@ -282,7 +295,7 @@ export class Hand {
   openClaimWindow(discarder, tile) {
     const options = {};
     let any = false;
-    for (let q = 0; q < 4; q++) if (q !== discarder) {
+    for (let q = 0; q < this.n; q++) if (q !== discarder) {
       const o = this.claimOptionsFor(q, tile, discarder);
       if (o) { options[q] = o; any = true; }
     }
@@ -295,7 +308,7 @@ export class Hand {
     this.pending = null;
     if (this.wall.length === 0) return this.endDraw();
     this.phase = 'turn';
-    this.turn = next(discarder);
+    this.turn = this.next(discarder);
     this.drawFor(this.turn, false);
   }
 
@@ -316,7 +329,7 @@ export class Hand {
     if (waiting.length === 0) this.resolveClaims();
     else {
       // If someone already won and it's the closest possible winner, resolve early.
-      const order = [1, 2, 3].map((i) => (pd.from + i) % 4);
+      const order = this.claimOrder(pd.from);
       const firstWinner = order.find((q) => pd.responses[q]?.type === 'win');
       if (firstWinner !== undefined) {
         const blocking = order.slice(0, order.indexOf(firstWinner)).some((q) => waiting.includes(q) && pd.options[q].win);
@@ -327,7 +340,7 @@ export class Hand {
 
   resolveClaims() {
     const pd = this.pending;
-    const order = [1, 2, 3].map((i) => (pd.from + i) % 4);
+    const order = this.claimOrder(pd.from);
     const resp = (q) => pd.responses[q] || { type: 'pass' };
     // Win (head bump: closest in turn order)
     const winner = order.find((q) => resp(q).type === 'win');
@@ -421,6 +434,8 @@ export class Hand {
       roundWind: this.roundWind,
       wallCount: this.wall.length,
       minFan: this.minFan,
+      numPlayers: this.n,
+      removedKinds: this.removedKinds,
       lastDiscard: this.lastDiscard,
       pendingTile: this.pending ? { tile: this.pending.tile, from: this.pending.from, rob: this.phase === 'rob' } : null,
       players: this.players.map((p, s) => ({

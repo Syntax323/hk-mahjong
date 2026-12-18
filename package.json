@@ -24,7 +24,7 @@
     "dist:win": "npm run build:web && electron-builder --win --publish never",
     "dist:mac": "npm run build:web && electron-builder --mac --publish never",
     "dist:linux": "npm run build:web && electron-builder --linux --publish never",
-    "test": "node test/scoring.test.js && node test/sim.test.js 3 30 && node test/server.test.js",
+    "test": "node test/scoring.test.js && node test/sim.test.js 3 30 && node test/sim.test.js 3 20 hard,normal,easy 3 && node test/sim.test.js 3 20 hard,normal 2 && node test/server.test.js && node test/server-variants.test.js",
     "dist": "npm run build:web && electron-builder --publish never",
     "release": "node scripts/release.mjs",
     "import:tiles": "node scripts/import-tiles.mjs",

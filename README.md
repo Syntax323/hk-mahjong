@@ -29,6 +29,11 @@ npm start              # build the web client and start the multiplayer server
 
 ## Playing
 
+- **Players:** 4 (standard), 3 or 2, for offline games and multiplayer tables. Short-handed tables are this game's own variants; the club sheets only cover 4 players:
+  - **3 players:** Characters 2–8 are removed (1 and 9 stay, so Thirteen Orphans still works), there is no Seung (chow), and seats are East/South/West.
+  - **2 players:** Dots 2–8 are removed as well, and there is no Seung. Bamboo is the only full suit, so flushes come up often.
+  - Fan scoring and the payment table are unchanged. A self-pick is paid by everyone else at the table, and the dealer rotates through the seats in use.
+  - Multiplayer tables don't need AI: 2 or 3 people can play on a 2- or 3-seat table. The host picks the seat count in the lobby or room. A table can't shrink below the number of people already seated.
 - **Play vs AI** runs entirely in the browser/app, no server needed. Choose minimum fan (0–13), game length, AI strength and speed.
 - **Multiplayer**: connect to a server, create a table (gets a 4-letter code) or join one. The host can:
   - add AI players to any seat, or fill all empty seats with AI when starting,
