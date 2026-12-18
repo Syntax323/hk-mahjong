@@ -10,7 +10,7 @@ import { RULE_SECTIONS, RULE_NOTES } from './rules-data.js';
 const PREF_KEY = 'hkmj.prefs.v2';
 const THEME_DEFAULTS = { felt: '#1f5a45', back: '#2f8a3c', face: '#f3efe4' };
 const prefs = Object.assign({
-  name: 'Player', server: '', corner: false, hints: true, sound: true,
+  name: 'Player', server: '', corner: true, hints: true, sound: true, discardMode: 'click',
   theme: { ...THEME_DEFAULTS },
   auto: { arrange: true, win: false, discard: false, skipCalls: false },
   sortOrder: ['m', 'p', 's', 'w', 'd'],
@@ -20,6 +20,8 @@ const prefs = Object.assign({
 }, safeLoad());
 prefs.theme = { ...THEME_DEFAULTS, ...prefs.theme };
 prefs.auto = { arrange: true, win: false, discard: false, skipCalls: false, ...prefs.auto };
+if (!prefs.labelsDefaultV2) { prefs.corner = true; prefs.labelsDefaultV2 = true; }
+if (!['click', 'drag'].includes(prefs.discardMode)) prefs.discardMode = 'click';
 if (!Array.isArray(prefs.sortOrder) || prefs.sortOrder.length !== 5) prefs.sortOrder = ['m', 'p', 's', 'w', 'd'];
 
 // Your own hand is drawn this much larger than everyone else's tiles.
@@ -51,7 +53,7 @@ const S = {
   table: null, net: null, netStatus: 'idle', rooms: [], room: null, seat: null, isHost: false,
   overlay: null, toast: [], lastLogN: -1, hostedServer: null,
   log: [], order: [], autoKey: null, dragId: null,
-  callouts: {}, revealFor: null, revealStage: 0, hoverKind: null,
+  callouts: {}, revealFor: null, revealStage: 0, hoverKind: null, lastDragEnd: 0,
 };
 
 const h = (tag, attrs = {}, ...kids) => {
@@ -482,13 +484,14 @@ function settingsBody() {
     swatchRow('Tile back colour', BACKS, 'back'),
     swatchRow('Tile face colour', FACES, 'face'),
     h('div', { class: 'field' }, 'Hand sorting order (used by Auto arrange and "Sort hand")', sortOrderEditor()),
+    select('Discarding', prefs.discardMode, [['click', 'Click a tile twice to discard'], ['drag', 'Drag a tile to the table to discard (click again deselects)']], (val) => { prefs.discardMode = val; savePrefs(); if (S.screen === 'game') render(); }),
     h('div', { class: 'field' }, 'Gameplay',
       checkbox('Auto arrange my hand', prefs.auto, 'arrange', () => S.screen === 'game' && render()),
       checkbox('Auto win: declare any allowed win', prefs.auto, 'win'),
       checkbox('Auto discard: throw the drawn tile when there is nothing to declare', prefs.auto, 'discard'),
       checkbox('Skip calls: pass on Pong / Kong / Seung offers', prefs.auto, 'skipCalls')),
     h('div', { class: 'field' }, 'Display',
-      checkbox('Number/letter labels in tile corners', prefs, 'corner', () => S.screen === 'game' && render()),
+      checkbox('Numbers and letters on tiles (1–9, E S W N, R G W)', prefs, 'corner', () => S.screen === 'game' && render()),
       checkbox('Hints: mark discards that make you ready, show waits', prefs, 'hints', () => S.screen === 'game' && render()),
       checkbox('Sound', prefs, 'sound')),
     h('button', { class: 'btn', onclick: () => { prefs.theme = { ...THEME_DEFAULTS }; savePrefs(); applyTheme(); setTheme('felt', THEME_DEFAULTS.felt); } }, 'Reset colours'));
@@ -567,31 +570,75 @@ function myTile(v, t, analysis, isDrawn = false) {
   const canDiscard = o && o.kind === 'turn';
   const k = kindOf(t);
   const readyAfter = analysis?.mode === 'discard' && analysis.ready.has(k);
-  const el = T(t, 'flat', { classes: [canDiscard ? 'clickable' : '', S.selected === t ? 'selected' : '', readyAfter ? 'readyafter' : '', isDrawn ? 'drawn' : ''] });
+  const el = T(t, 'flat', { classes: [canDiscard ? 'clickable' : '', S.selected === t ? 'selected' : '', readyAfter ? 'readyafter' : '', isDrawn ? 'drawn' : '', 'mytile'] });
   if (readyAfter) el.title += ` — discard to be ready on ${analysis.ready.get(k).map(tileName).join(', ')}`;
   el.addEventListener('click', () => {
+    if (Date.now() - S.lastDragEnd < 250) return; // the click that ends a drag
     if (!canDiscard) return;
-    if (S.selected === t) { S.selected = null; act({ type: 'discard', tile: t }); }
-    else { S.selected = t; render(); }
+    if (S.selected === t) {
+      S.selected = null;
+      if (prefs.discardMode === 'click') { act({ type: 'discard', tile: t }); return; }
+      render(); // drag mode: clicking again just deselects
+    } else { S.selected = t; render(); }
   });
-  if (!prefs.auto.arrange) {
-    el.draggable = true;
-    el.addEventListener('dragstart', (e) => { S.dragId = t; e.dataTransfer.effectAllowed = 'move'; el.classList.add('dragging'); });
-    el.addEventListener('dragend', () => { S.dragId = null; });
-    el.addEventListener('dragover', (e) => { e.preventDefault(); });
-    el.addEventListener('drop', (e) => {
-      e.preventDefault();
-      if (S.dragId == null || S.dragId === t) return;
-      const from = S.order.indexOf(S.dragId);
-      S.order.splice(from, 1);
-      const rect = el.getBoundingClientRect();
-      const after = e.clientX > rect.left + rect.width / 2;
-      S.order.splice(S.order.indexOf(t) + (after ? 1 : 0), 0, S.dragId);
-      S.dragId = null;
-      render();
-    });
-  }
+  el.addEventListener('pointerdown', (e) => startTileDrag(e, t, el));
   return el;
+}
+
+// Dragging one of your tiles: drop it on the table to discard (Drag mode), or drop it
+// between your other tiles to reorder them (when Auto arrange is off).
+function startTileDrag(e, t, el) {
+  if (e.button !== 0) return;
+  const canDragDiscard = () => prefs.discardMode === 'drag' && S.view?.options?.kind === 'turn' && S.view.players[S.view.you].hand.includes(t);
+  const canReorder = () => !prefs.auto.arrange;
+  if (!canDragDiscard() && !canReorder()) return;
+  const sx = e.clientX, sy = e.clientY;
+  const rect = el.getBoundingClientRect();
+  let ghost = null;
+  const zoneAt = (x, y) => {
+    const row = document.querySelector('.side.mine .handrow');
+    const table = document.getElementById('table');
+    if (row) { const r = row.getBoundingClientRect(); if (y >= r.top - 12 && x >= r.left - 20 && x <= r.right + 20 && y <= r.bottom + 20) return 'hand'; }
+    if (table) { const r = table.getBoundingClientRect(); if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return 'table'; }
+    return null;
+  };
+  const move = (ev) => {
+    if (!ghost) {
+      if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < 6) return;
+      ghost = el.cloneNode(true);
+      ghost.classList.remove('selected', 'clickable', 'hl');
+      ghost.classList.add('ghost');
+      ghost.style.setProperty('--w', `${rect.width}px`);
+      document.body.append(ghost);
+      el.classList.add('dragging');
+    }
+    ghost.style.left = `${ev.clientX - rect.width / 2}px`;
+    ghost.style.top = `${ev.clientY - rect.height / 2}px`;
+    const z = zoneAt(ev.clientX, ev.clientY);
+    document.getElementById('table')?.classList.toggle('dropdiscard', z === 'table' && canDragDiscard());
+  };
+  const end = (ev) => {
+    window.removeEventListener('pointermove', move);
+    window.removeEventListener('pointerup', end);
+    window.removeEventListener('pointercancel', end);
+    if (!ghost) return;
+    ghost.remove();
+    S.lastDragEnd = Date.now();
+    document.getElementById('table')?.classList.remove('dropdiscard');
+    const z = ev.type === 'pointerup' ? zoneAt(ev.clientX, ev.clientY) : null;
+    if (z === 'table' && canDragDiscard()) { S.selected = null; act({ type: 'discard', tile: t }); return; }
+    if (z === 'hand' && canReorder()) {
+      const others = [...document.querySelectorAll('.side.mine .concealed .tile')].filter((x) => Number(x.dataset.id) !== t);
+      const before = others.find((x) => { const r = x.getBoundingClientRect(); return ev.clientX < r.left + r.width / 2; });
+      S.order = S.order.filter((id) => id !== t);
+      const idx = before ? S.order.indexOf(Number(before.dataset.id)) : S.order.length;
+      S.order.splice(idx < 0 ? S.order.length : idx, 0, t);
+    }
+    render();
+  };
+  window.addEventListener('pointermove', move);
+  window.addEventListener('pointerup', end);
+  window.addEventListener('pointercancel', end);
 }
 
 function centerPanel(v) {
@@ -602,10 +649,10 @@ function centerPanel(v) {
       const p = v.players[s];
       return h('div', { class: `cside pos-${posOf(v, s)}${turnSeat === s ? ' turn' : ''}` },
         h('span', { class: 'cscore' }, v.seats[s].score),
-        h('span', { class: 'cwind' + (s === v.dealer ? ' dealer' : '') }, WIND_ZH[p.seatWind]));
+        h('span', { class: 'cwind' + (s === v.dealer ? ' dealer' : '') }, WIND_ZH[p.seatWind], h('small', {}, 'ESWN'[p.seatWind])));
     }),
     h('div', { class: 'cmid' },
-      h('div', { class: 'cround' }, `${WIND_NAMES[v.roundWind]} ${dealerNo}`),
+      h('div', { class: 'cround' }, `${WIND_ZH[v.roundWind]} ${WIND_NAMES[v.roundWind]} ${dealerNo}`),
       h('div', { class: 'cwall' }, v.wallCount),
       h('div', { class: 'csub' }, 'tiles left')));
 }
@@ -615,7 +662,7 @@ function seatPlate(v, s) {
   const turn = v.tablePhase === 'playing' && v.phase === 'turn' && v.turn === s;
   const status = st.away ? 'AI playing' : st.connected === false ? 'Offline' : st.type === 'ai' ? 'AI' : '';
   return h('div', { class: `plate pos-${posOf(v, s)}${turn ? ' turn' : ''}`, 'data-pos': posOf(v, s) },
-    h('div', { class: 'plate-wind' + (s === v.dealer ? ' dealer' : '') }, WIND_ZH[p.seatWind]),
+    h('div', { class: 'plate-wind' + (s === v.dealer ? ' dealer' : '') }, WIND_ZH[p.seatWind], h('small', {}, 'ESWN'[p.seatWind])),
     h('div', { class: 'plate-body' },
       h('div', { class: 'plate-name' }, st.name, s === v.you ? ' (you)' : ''),
       h('div', { class: 'plate-score' + (st.score < 0 ? ' neg' : '') }, st.score.toLocaleString()),
@@ -669,7 +716,6 @@ function boardActions(v) {
     if (o.tsumo) { const b = btn('Self-pick', `${o.tsumo.fan} fan${o.tsumo.allowed ? '' : ' (below min)'}`, () => act({ type: 'tsumo' }), 'win'); b.disabled = !o.tsumo.allowed; buttons.push(b); }
     if (o.flowerWin) buttons.push(btn('Flower win', `${o.flowerWin.fan} fan`, () => act({ type: 'flowerWin' }), 'win'));
     for (const kg of o.kongs) buttons.push(h('button', { class: 'abtn', onclick: () => act({ type: 'kong', kind: kg.kind }) }, h('span', {}, kg.type === 'concealed' ? 'Concealed Kong' : 'Kong'), h('span', { class: 'mini' }, KT(kg.kind, 'flat', { small: true }))));
-    if (S.selected != null) buttons.push(h('button', { class: 'abtn', onclick: () => { const t = S.selected; S.selected = null; act({ type: 'discard', tile: t }); } }, h('span', {}, 'Discard'), h('span', { class: 'mini' }, KT(kindOf(S.selected), 'flat', { small: true }))));
     if (!buttons.length) return null;
   } else {
     lead = h('div', { class: 'claiminfo' }, KT(kindOf(o.tile), 'flat', { small: true }), h('span', {}, `${seatName(v, o.from)} ${o.kind === 'rob' ? 'adds to Kong' : 'discards'}`));
@@ -712,7 +758,7 @@ function actionPanel(v) {
   } else if (!o) {
     status.append(v.phase === 'claim' || v.phase === 'rob' ? 'Waiting for calls…' : `${seatName(v, v.turn)} ${v.turn === v.you ? 'are' : 'is'} playing`);
   } else if (o.kind === 'turn') {
-    status.append(o.mustDiscard ? 'Choose a tile to discard' : 'Your turn: click a tile twice to discard');
+    status.append(prefs.discardMode === 'drag' ? 'Your turn: drag a tile to the table to discard' : 'Your turn: click a tile twice to discard');
   } else {
     status.append('Your call: choose on the table');
   }

@@ -74,7 +74,7 @@ table.grid tr.total td { font-weight: 700; border-bottom: none; }
   border-radius: calc(var(--w) * .1); background: var(--face);
 }
 .tile img { position: absolute; left: 5%; top: 4%; width: 90%; height: 92%; pointer-events: none; }
-.tile .corner { position: absolute; left: calc(var(--w) * .07); top: calc(var(--w) * .03); font: 700 calc(var(--w) * .22)/1 var(--font); color: #444; }
+.tile .corner { position: absolute; left: calc(var(--w) * .05); top: calc(var(--w) * .03); padding: 0 calc(var(--w) * .04); border-radius: calc(var(--w) * .05); background: var(--face); font: 700 calc(var(--w) * .24)/1.05 var(--font); color: #2b2b2b; }
 /* Every tile is drawn lying flat, like the discards. Its body (the "thickness" edge) shows on the
    side you would see from your seat: toward the bottom of the screen, plus toward the middle of the
    screen for the left/right players. Sides set --px/--py (down) and --lx/--ly (lean) in their own,
@@ -107,8 +107,10 @@ table.grid tr.total td { font-weight: 700; border-bottom: none; }
 .tile.wintile { outline: 2px solid var(--red2); outline-offset: 1px; }
 .tile.hl { outline: 2px solid #4fb6ff; outline-offset: 1px; }
 .tile.hl::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: rgba(79,182,255,.18); }
-.tile[draggable=true] { cursor: grab; }
-.tile.dragging { opacity: .5; }
+.tile.mytile { touch-action: none; }
+.tile.dragging { opacity: .35; }
+.tile.ghost { position: fixed; z-index: 100; pointer-events: none; margin: 0; transform: scale(1.06); box-shadow: 0 0 0 1px rgba(0,0,0,.35), 0 calc(var(--w) * .09) 0 0 var(--back), 0 6px 14px rgba(0,0,0,.45); }
+.table.dropdiscard .center { border-color: var(--gold); }
 
 /* ---------- game ---------- */
 .game { height: 100vh; display: flex; flex-direction: column; }
@@ -129,15 +131,18 @@ table.grid tr.total td { font-weight: 700; border-bottom: none; }
 .handrow { position: absolute; left: calc(var(--t) * 1.72); right: calc(var(--t) * 1.72); bottom: calc(var(--t) * .2); display: flex; justify-content: center; align-items: flex-end; gap: calc(var(--t) * .35); }
 .group { display: flex; gap: calc(var(--rt, var(--t)) * .04); align-items: flex-end; }
 .side.mine .handrow { left: calc(var(--t) * .45); right: calc(var(--t) * .45); }
-.side.mine .flowerzone { bottom: calc(var(--t) * 2.05); }
+.side.mine .flowerzone { bottom: calc(var(--t) * 2.45); }
 .gap { width: calc(var(--t) * .3); flex: none; }
-.pond { position: absolute; left: calc(50% - var(--t) * 2.1); top: calc(50% + var(--t) * 2.15); width: calc(var(--t) * 9.6); display: flex; flex-wrap: wrap; gap: calc(var(--t) * .05) calc(var(--t) * .06); align-content: flex-start; }
-.flowerzone { --rt: calc(var(--t) * .6); position: absolute; left: calc(var(--t) * 1.72); bottom: calc(var(--t) * 1.78); width: calc(50% - var(--t) * 4); display: flex; flex-wrap: wrap-reverse; gap: 0 2px; }
+.pond { position: absolute; left: calc(50% - var(--t) * 2.1); top: calc(50% + var(--t) * 2.15); width: calc(var(--t) * 8.6); display: flex; flex-wrap: wrap; gap: calc(var(--t) * .05) calc(var(--t) * .06); align-content: flex-start; }
+/* flowers lie in front of their owner, between the hand and the table centre, clear of the hand */
+.flowerzone { --rt: calc(var(--t) * .56); position: absolute; right: calc(50% + var(--t) * 2.25); bottom: calc(var(--t) * 2.05); width: calc(50% - var(--t) * 4.1); display: flex; flex-wrap: wrap-reverse; justify-content: flex-end; gap: calc(var(--t) * .06); }
 .center { position: absolute; left: 50%; top: 50%; width: calc(var(--t) * 4.2); height: calc(var(--t) * 4.2); transform: translate(-50%, -50%); background: #1c1d1f; border: 2px solid #0d0d0e; border-radius: calc(var(--t) * .3); }
 .cside { position: absolute; inset: 0; }
 .cside.pos-r { transform: rotate(-90deg); } .cside.pos-t { transform: rotate(180deg); } .cside.pos-l { transform: rotate(90deg); }
 .cscore { position: absolute; left: 0; right: 0; bottom: calc(var(--t) * .24); text-align: center; font: 600 calc(var(--t) * .3)/1 var(--font); color: #c9b46a; font-variant-numeric: tabular-nums; }
-.cwind { position: absolute; right: calc(var(--t) * .1); bottom: calc(var(--t) * .1); width: calc(var(--t) * .6); height: calc(var(--t) * .6); display: grid; place-items: center; background: #2d2f32; color: #d8d8d8; border-radius: 3px; font: 700 calc(var(--t) * .4)/1 "Microsoft JhengHei", "PingFang TC", "Noto Sans CJK TC", serif; }
+.cwind { position: absolute; right: calc(var(--t) * .1); bottom: calc(var(--t) * .1); width: calc(var(--t) * .78); height: calc(var(--t) * .6); display: grid; place-items: center; background: #2d2f32; color: #d8d8d8; border-radius: 3px; font: 700 calc(var(--t) * .4)/1 "Microsoft JhengHei", "PingFang TC", "Noto Sans CJK TC", serif; }
+.cwind { gap: 0; grid-auto-flow: column; }
+.cwind small, .plate-wind small { font: 700 .45em/1 var(--font); margin-left: .1em; align-self: end; opacity: .85; }
 .cwind.dealer { background: var(--red); color: #fff; }
 .cside::after { content: ''; position: absolute; left: 22%; right: 22%; bottom: calc(var(--t) * .08); height: calc(var(--t) * .07); border-radius: 2px; background: #3a3c40; }
 .cside.turn::after { background: var(--gold); }
@@ -148,7 +153,7 @@ table.grid tr.total td { font-weight: 700; border-bottom: none; }
 
 .plate { position: absolute; display: flex; background: var(--panel); border: 1px solid #3b3e43; border-radius: 4px; overflow: hidden; min-height: 64px; }
 .plate.turn { border-color: var(--gold); }
-.plate-wind { flex: none; width: 48px; display: grid; place-items: center; background: #2d2f32; font: 700 24px/1 "Microsoft JhengHei", "PingFang TC", "Noto Sans CJK TC", serif; }
+.plate-wind { flex: none; width: 52px; display: flex; align-items: center; justify-content: center; background: #2d2f32; font: 700 24px/1 "Microsoft JhengHei", "PingFang TC", "Noto Sans CJK TC", serif; }
 .plate-wind.dealer { background: var(--red); color: #fff; }
 .plate-body { padding: 6px 10px; min-width: 0; }
 .plate-name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

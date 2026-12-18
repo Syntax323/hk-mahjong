@@ -34,9 +34,14 @@ npm start              # build the web client and start the multiplayer server
   - add AI players to any seat, or fill all empty seats with AI when starting,
   - let AI play for anyone who disconnects (they get their seat back when they reconnect),
   - set minimum fan, game length, AI strength and a turn timer.
-- Controls: click a tile to select it, click it again (or Enter) to discard. Arrow keys move the selection, Esc passes on a claim.
+- Controls (Settings → Discarding):
+  - **Click twice** (default): click a tile to select it, click it again to discard.
+  - **Drag**: drag a tile onto the table to discard. Clicking selects a tile, and clicking it again deselects it.
+  - In both modes Enter discards the selected tile, arrow keys move the selection, and Esc passes on a claim. With Auto arrange off you can drag tiles within your hand to reorder them.
+- Every tile shows its number (1–9) or letter (E S W N for winds, R G W for dragons) in the corner. Turn this off in Settings. The winds in the center panel and on the name plates show their letter too.
+- Flowers and seasons lie in front of their owner, between the hand and the center.
 - Table layout: every player's hand sits along their own edge of the table, and discards and melds face the player they belong to. Every tile is drawn flat; its edge shows on the side you'd see from your seat. Your own hand is drawn 20% larger.
-- Your options (Pong, Kong, Seung, Win, Pass, Self-pick, Discard) appear on the table in front of your hand. Calls by any player ("Pong", "Kong", "Win! 5 fan") show briefly in front of that player.
+- Your options (Pong, Kong, Seung, Win, Pass, Self-pick, Kong on your turn) appear on the table in front of your hand. Discarding is done on the tiles themselves. Calls by any player ("Pong", "Kong", "Win! 5 fan") show briefly in front of that player.
 - Hover any face-up tile to highlight every revealed copy of it (your hand, discards, melds).
 - When someone wins, their hand is revealed first, everyone else's about 2.5 s later, and the result dialog about 5 s after the win. A draw shows all hands, then the result.
 - Action panel options (also in Settings, saved between games):
