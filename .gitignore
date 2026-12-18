@@ -1,0 +1,49 @@
+# Dependencies
+node_modules/
+
+# Build output (recreated by npm run build:web / dist / release)
+dist/
+release/
+out/
+
+# Prebuilt apps copied into the project root
+/*.exe
+/*.dmg
+/*.AppImage
+/*.deb
+/*.zip
+
+# Logs and debug files
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.p12
+*.pfx
+*.key
+
+# Test / coverage output
+coverage/
+.nyc_output/
+
+# Editors and OS files
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Temporary folders
+tmp/
+.cache/

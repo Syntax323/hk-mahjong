@@ -1,0 +1,90 @@
+# Builds every platform and publishes a GitHub Release.
+#   - Push a tag like v1.0.1 (git tag v1.0.1 && git push origin v1.0.1) to build and publish a release.
+#   - Or run it manually from the Actions tab ("Run workflow"): builds everything and keeps the files
+#     as workflow artifacts without publishing a release.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm test
+
+  desktop:
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: --win
+          - os: macos-latest
+            target: --mac
+          - os: ubuntu-latest
+            target: --linux
+    runs-on: ${{ matrix.os }}
+    env:
+      # Builds are unsigned unless you add signing certificates as repository secrets.
+      CSC_IDENTITY_AUTO_DISCOVERY: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run build:web
+      - run: npx electron-builder ${{ matrix.target }} --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.os }}
+          if-no-files-found: error
+          path: |
+            release/*.exe
+            release/*.dmg
+            release/*.zip
+            release/*.AppImage
+            release/*.deb
+
+  web-server:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run build:web
+      - name: Package web client + multiplayer server
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          mkdir -p pkg/hk-mahjong-server
+          cp -r dist server shared package.json package-lock.json README.md pkg/hk-mahjong-server/
+          cd pkg && zip -r "../hk-mahjong-web-server-${VERSION}.zip" hk-mahjong-server
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-server
+          if-no-files-found: error
+          path: hk-mahjong-web-server-*.zip
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: [desktop, web-server]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: artifacts, merge-multiple: true }
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: artifacts/*
+          generate_release_notes: true

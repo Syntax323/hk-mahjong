@@ -1,0 +1,98 @@
+{
+  "name": "hk-mahjong",
+  "productName": "Hong Kong Mahjong",
+  "version": "1.0.0",
+  "description": "Hong Kong Mahjong with AI opponents and multiplayer (VMC scoring rules)",
+  "homepage": "https://github.com/Syntax323/hk-mahjong",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Syntax323/hk-mahjong.git"
+  },
+  "type": "module",
+  "main": "desktop/main.js",
+  "author": {
+    "name": "N",
+    "email": "n@users.noreply.github.com"
+  },
+  "license": "UNLICENSED",
+  "scripts": {
+    "build:web": "node scripts/build-web.mjs",
+    "dev:web": "node scripts/build-web.mjs --watch",
+    "server": "node server/index.js",
+    "start": "npm run build:web && node server/index.js",
+    "desktop": "npm run build:web && electron .",
+    "dist:win": "npm run build:web && electron-builder --win --publish never",
+    "dist:mac": "npm run build:web && electron-builder --mac --publish never",
+    "dist:linux": "npm run build:web && electron-builder --linux --publish never",
+    "test": "node test/scoring.test.js && node test/sim.test.js 3 30 && node test/server.test.js",
+    "dist": "npm run build:web && electron-builder --publish never",
+    "release": "node scripts/release.mjs",
+    "import:tiles": "node scripts/import-tiles.mjs",
+    "import:bonus": "node scripts/import-bonus-tiles.mjs"
+  },
+  "dependencies": {
+    "ws": "^8.23.3"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2"
+  },
+  "build": {
+    "appId": "com.n.hkmahjong",
+    "productName": "Hong Kong Mahjong",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "desktop/**",
+      "server/**",
+      "shared/**",
+      "dist/web/**",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "HongKongMahjong-${version}-setup.${ext}"
+    },
+    "mac": {
+      "target": [
+        "dmg",
+        "zip"
+      ],
+      "category": "public.app-category.board-games",
+      "icon": "build/icon.png"
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "category": "Game",
+      "maintainer": "N <n@users.noreply.github.com>"
+    },
+    "artifactName": "HongKongMahjong-${version}-${os}-${arch}.${ext}",
+    "portable": {
+      "artifactName": "HongKongMahjong-${version}-portable.${ext}"
+    }
+  }
+}
