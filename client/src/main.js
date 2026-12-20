@@ -3,6 +3,7 @@ import { waits } from '../../shared/hand.js';
 import { scoreHand, PAYMENT_TABLE } from '../../shared/scoring.js';
 import { Table, DEFAULT_SETTINGS } from '../../shared/table.js';
 import { tileEl } from './tiles.js';
+import { play, configureSounds, preloadSounds } from './sounds.js';
 import { NetClient, normalizeServerUrl } from './net.js';
 import { RULE_SECTIONS, RULE_NOTES } from './rules-data.js';
 
@@ -10,7 +11,7 @@ import { RULE_SECTIONS, RULE_NOTES } from './rules-data.js';
 const PREF_KEY = 'hkmj.prefs.v2';
 const THEME_DEFAULTS = { felt: '#1f5a45', back: '#2f8a3c', face: '#f3efe4' };
 const prefs = Object.assign({
-  name: 'Player', server: '', corner: true, hints: true, sound: true, discardMode: 'click',
+  name: 'Player', server: '', corner: true, hints: true, sound: true, voice: true, volume: 70, discardMode: 'click', wall: false,
   theme: { ...THEME_DEFAULTS },
   auto: { arrange: true, win: false, discard: false, skipCalls: false },
   sortOrder: ['m', 'p', 's', 'w', 'd'],
@@ -84,22 +85,9 @@ function renderToasts() {
 }
 
 // ---------------- sound ----------------
-let audio;
-function click(freq = 900, dur = 0.035, vol = 0.07) {
-  if (!prefs.sound) return;
-  try {
-    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
-    // short noise burst = tile clack
-    const len = Math.floor(audio.sampleRate * dur);
-    const buf = audio.createBuffer(1, len, audio.sampleRate);
-    const d = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 3;
-    const src = audio.createBufferSource(); src.buffer = buf;
-    const f = audio.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = 1.2;
-    const g = audio.createGain(); g.gain.value = vol * 6;
-    src.connect(f).connect(g).connect(audio.destination); src.start();
-  } catch {}
-}
+function applySound() { configureSounds({ effects: !!prefs.sound, voice: !!prefs.voice, volume: (prefs.volume ?? 70) / 100 }); }
+applySound();
+preloadSounds();
 
 // ---------------- transports ----------------
 function startLocal() {
@@ -166,6 +154,7 @@ function onView(v) {
   const prev = S.view;
   S.view = v;
   if (prev && prev.handNo !== v.handNo) { S.lastLogN = -1; S.order = []; }
+  if (!prev || prev.handNo !== v.handNo) { play('shuffle', { gain: .8 }); play('dice', { delay: 1700, gain: .8 }); }
   if (!prev || prev.handNo !== v.handNo) addLog(`— Hand ${v.handNo} · ${WIND_NAMES[v.roundWind]} round · ${seatName(v, v.dealer)} deal${v.dealer === v.you ? '' : 's'} —`, 'sys');
   for (const e of v.log.filter((e) => e.n > S.lastLogN)) narrate(e, v);
   S.lastLogN = v.log.length ? v.log[v.log.length - 1].n : -1;
@@ -190,6 +179,13 @@ function startReveal(v) {
     if (S.revealFor !== hand || !S.view || S.view.tablePhase === 'playing') return;
     S.revealStage = 3;
     if (S.overlay == null || S.overlay === 'scores' || S.overlay === 'rules') S.overlay = 'result';
+    if (isWin) {
+      play('payout');
+      const keys = new Set((S.view.result.items || []).map((i) => i.key));
+      let d = 900;
+      if (keys.has('allSequences')) { play('yakuAllSequences', { delay: d }); d += 1500; }
+      if (['dragon', 'roundWind', 'seatWind', 'smallDragons', 'bigDragons'].some((k) => keys.has(k))) play('yakuValueTiles', { delay: d });
+    }
     if (S.screen === 'game') render();
   }, isWin ? RESULT_MS : REVEAL_ALL_MS);
 }
@@ -204,14 +200,14 @@ function addLog(text, cls = '') {
 function narrate(e, v) {
   const who = e.seat != null ? seatName(v, e.seat) : '';
   switch (e.type) {
-    case 'discard': click(700 + (kindOf(e.tile) % 9) * 40); addLog(`${who} discard${e.seat === v.you ? '' : 's'} ${tileName(kindOf(e.tile))}`); break;
-    case 'pong': click(500, 0.06); callout(e.seat, 'Pong'); addLog(`${who} Pong ${tileName(e.kind)}`, 'call'); break;
-    case 'chow': click(500, 0.06); callout(e.seat, 'Seung'); addLog(`${who} Seung ${tileName(e.kind)}–${tileName(e.kind + 2).replace(/^\d /, '')}`, 'call'); break;
-    case 'kong': click(420, 0.08); callout(e.seat, e.concealed ? 'Concealed Kong' : 'Kong'); addLog(`${who} ${e.concealed ? 'Concealed Kong' : 'Kong'}${e.concealed && e.seat !== v.you ? '' : ' ' + tileName(e.kind)}`, 'call'); break;
+    case 'discard': play('discard'); addLog(`${who} discard${e.seat === v.you ? '' : 's'} ${tileName(kindOf(e.tile))}`); break;
+    case 'pong': play('pong'); play('meld', { delay: 450, gain: .8 }); callout(e.seat, 'Pong'); addLog(`${who} Pong ${tileName(e.kind)}`, 'call'); break;
+    case 'chow': play('chow'); play('meld', { delay: 450, gain: .8 }); callout(e.seat, 'Seung'); addLog(`${who} Seung ${tileName(e.kind)}–${tileName(e.kind + 2).replace(/^\d /, '')}`, 'call'); break;
+    case 'kong': play('kong'); play('meld', { delay: 450, gain: .8 }); callout(e.seat, e.concealed ? 'Concealed Kong' : 'Kong'); addLog(`${who} ${e.concealed ? 'Concealed Kong' : 'Kong'}${e.concealed && e.seat !== v.you ? '' : ' ' + tileName(e.kind)}`, 'call'); break;
     case 'promoteAttempt': callout(e.seat, 'Kong'); addLog(`${who} adds to Kong ${tileName(e.kind)}`, 'call'); break;
-    case 'flower': if (S.lastLogN >= 0) addLog(`${who} reveal${e.seat === v.you ? '' : 's'} ${tileName(kindOf(e.tile))}`); break;
-    case 'win': click(300, 0.15, 0.1); callout(e.seat, e.selfDrawn ? `Self-pick! ${v.result?.fan ?? ''} fan` : `Win! ${v.result?.fan ?? ''} fan`, 'win', RESULT_MS); addLog(`${who} win${e.seat === v.you ? '' : 's'}${e.selfDrawn ? ' by self-pick' : ''}!`, 'win'); break;
-    case 'exhausted': addLog('Wall exhausted — draw', 'sys'); break;
+    case 'flower': if (S.lastLogN >= 0) { play('flower', { gain: .7 }); } if (S.lastLogN >= 0) addLog(`${who} reveal${e.seat === v.you ? '' : 's'} ${tileName(kindOf(e.tile))}`); break;
+    case 'win': if (!e.selfDrawn) play('win'); play('reveal', { delay: e.selfDrawn ? 0 : 350 }); callout(e.seat, e.selfDrawn ? `Self-pick! ${v.result?.fan ?? ''} fan` : `Win! ${v.result?.fan ?? ''} fan`, 'win', RESULT_MS); addLog(`${who} win${e.seat === v.you ? '' : 's'}${e.selfDrawn ? ' by self-pick' : ''}!`, 'win'); break;
+    case 'exhausted': play('drawGame'); addLog('Wall exhausted — draw', 'sys'); break;
   }
 }
 
@@ -462,6 +458,14 @@ function setTheme(key, value) {
   const body = document.getElementById('settings-body');
   if (body) body.replaceWith(settingsBody());
 }
+function volumeField() {
+  const out = h('span', {}, `${prefs.volume ?? 70}%`);
+  return h('label', { class: 'check' }, 'Volume',
+    h('input', { type: 'range', min: 0, max: 100, step: 5, value: prefs.volume ?? 70,
+      oninput: (e) => { prefs.volume = +e.target.value; out.textContent = `${prefs.volume}%`; savePrefs(); applySound(); },
+      onchange: () => play('discard') }), out);
+}
+
 function sortOrderEditor() {
   const box = h('div', { class: 'sortorder', id: 'sortorder' });
   const sample = { m: 4, p: 13, s: 22, w: 27, d: 31 };
@@ -498,7 +502,10 @@ function settingsBody() {
     h('div', { class: 'field' }, 'Display',
       checkbox('Numbers and letters on tiles (1–9, E S W N, R G W)', prefs, 'corner', () => S.screen === 'game' && render()),
       checkbox('Hints: mark discards that make you ready, show waits', prefs, 'hints', () => S.screen === 'game' && render()),
-      checkbox('Sound', prefs, 'sound')),
+      checkbox('Show the tile wall on the table (flowers move next to each hand)', prefs, 'wall', () => S.screen === 'game' && render()),
+      checkbox('Sound effects', prefs, 'sound', applySound),
+      checkbox('Spoken calls (Pong, Chow, Kong, Win, Draw, scoring)', prefs, 'voice', applySound),
+      volumeField()),
     h('button', { class: 'btn', onclick: () => { prefs.theme = { ...THEME_DEFAULTS }; savePrefs(); applyTheme(); setTheme('felt', THEME_DEFAULTS.felt); } }, 'Reset colours'));
 }
 
@@ -519,18 +526,77 @@ function renderGame() {
       h('button', { class: 'mb', onclick: () => { S.overlay = 'settings'; render(); } }, 'Settings'),
       h('span', { class: 'mb-title' }, S.mode === 'net' ? `Table ${S.room?.code || ''} · ` : 'Offline · ', `${v.players.length} players · Min ${v.minFan} fan · ${ROUNDS.find((x) => x[0] === v.settings.rounds)?.[1] || ''}`)),
     h('div', { class: 'stage', id: 'stage' },
-      h('div', { class: 'table', id: 'table' },
-        ...seatsOf(v).map((s) => sideEl(v, s)),
+      h('div', { class: 'table' + (prefs.wall ? ' walled' : ''), id: 'table' },
+        ...tableSides(v),
         centerPanel(v),
         boardActions(v),
         ...calloutsEl(v)),
       ...seatsOf(v).map((s) => seatPlate(v, s)),
+      leaderboard(v),
       logBox(),
       actionPanel(v)));
 }
 
+// Each player's side of the table. With the wall on, every edge of the square gets a wall,
+// including the empty edges in 3- and 2-player games.
+function tableSides(v) {
+  if (!prefs.wall) return seatsOf(v).map((s) => sideEl(v, s));
+  const model = wallStacks(v);
+  const sides = seatsOf(v).map((s) => sideEl(v, s, model));
+  const used = new Set(seatsOf(v).map((s) => posOf(v, s)));
+  for (const pos of WALL_POS) if (!used.has(pos)) sides.push(h('div', { class: `side pos-${pos}` }, wallEl(model, pos)));
+  return sides;
+}
+
+// ---- tile wall (display only: an estimate of which stacks are gone, worked out from the tile counts) ----
+// Four walls of up to 18 stacks of 2, a pinwheel inside the hands, seen from straight above.
+// Live tiles are taken clockwise from the break; replacement tiles (flowers, kongs) from the other end.
+const WALL_POS = ['b', 'r', 't', 'l'];
+const WALL_SLOTS = 18;
+function wallStacks(v) {
+  const n = v.players.length;
+  const totalTiles = 144 - 4 * (v.removedKinds?.length || 0);
+  const totalStacks = Math.ceil(totalTiles / 2);
+  // Split the stacks over the four walls (18 each with 4 players; shorter walls when tiles are removed).
+  const lens = WALL_POS.map((_, q) => Math.floor(totalStacks / 4) + (q < totalStacks % 4 ? 1 : 0));
+  const starts = lens.map((_, q) => lens.slice(0, q).reduce((a, b) => a + b, 0));
+  const stacks = new Array(totalStacks).fill(2);
+  if (totalTiles % 2) stacks[totalStacks - 1] = 1;
+  const dice = 7;
+  const dealerSide = WALL_POS.indexOf(posOf(v, v.dealer));
+  const breakSide = (dealerSide + dice - 1) % 4;
+  const gBreak = starts[breakSide] + Math.max(0, lens[breakSide] - dice);
+  const back = v.players.reduce((a, p) => a + p.flowers.length + p.melds.filter((m) => m.type === 'kong').length, 0);
+  const front = Math.max(0, totalTiles - v.wallCount - back);
+  const take = (start, dir, count) => {
+    let g = start;
+    for (let i = 0; i < count; i++) {
+      let guard = 0;
+      while (stacks[((g % totalStacks) + totalStacks) % totalStacks] === 0 && guard++ < totalStacks) g += dir;
+      const idx = ((g % totalStacks) + totalStacks) % totalStacks;
+      if (stacks[idx] > 0) stacks[idx]--;
+      if (stacks[idx] === 0) g += dir;
+    }
+  };
+  take(gBreak - 1, -1, front);
+  take(gBreak, 1, back);
+  return { stacks, lens, starts };
+}
+function wallEl(model, pos) {
+  const q = WALL_POS.indexOf(pos);
+  const len = model.lens[q];
+  const offset = Math.floor((WALL_SLOTS - len) / 2);
+  const slots = [];
+  for (let i = 0; i < WALL_SLOTS; i++) {
+    const j = i - offset;
+    const c = j >= 0 && j < len ? model.stacks[model.starts[q] + j] : 0;
+    slots.push(c ? h('div', { class: 'stack c' + c }, T(null, 'flatback', { classes: ['topface'] })) : h('div', { class: 'stack c0' }));
+  }
+  return h('div', { class: 'wall' }, ...slots);
+}
+
 // One player's side of the table, drawn as if they sat at the bottom, then rotated to face them.
-function sideEl(v, s) {
+function sideEl(v, s, wallModel = null) {
   const p = v.players[s];
   const pos = posOf(v, s);
   const mine = s === v.you;
@@ -555,6 +621,11 @@ function sideEl(v, s) {
     for (let i = 0; i < n; i++) concealed.append(T(null, 'flatback'));
     units += n;
   }
+  // With the wall on, flowers sit at the start of the hand row instead of in their own area.
+  if (wallModel && p.flowers.length) {
+    row.append(h('div', { class: 'group flowers-in-row' }, ...p.flowers.map((t) => T(t, 'flat'))));
+    units += p.flowers.length * 0.6 / (mine ? MY_SCALE : 1) + 0.35;
+  }
   row.append(concealed);
   for (const m of p.melds) {
     row.append(h('div', { class: 'group meld' }, ...m.tiles.map((t, i) => T(t, m.concealed && (i === 1 || i === 2) ? 'flatback' : 'flat'))));
@@ -568,6 +639,7 @@ function sideEl(v, s) {
   if (mine || fit < 1) row.style.setProperty('--rt', `calc(var(--t) * ${(scale * fit).toFixed(3)})`);
 
   const pond = h('div', { class: 'pond' }, ...p.discards.filter((d) => !d.claimed).map((d) => T(d.tile, 'flat', { classes: [v.lastDiscard?.tile === d.tile && v.lastDiscard.seat === s ? 'last' : ''] })));
+  if (wallModel) return h('div', { class: `side pos-${pos}${mine ? ' mine' : ''}` }, wallEl(wallModel, pos), pond, row);
   const flowers = h('div', { class: 'flowerzone' }, ...p.flowers.map((t) => T(t, 'flat')));
   return h('div', { class: `side pos-${pos}${mine ? ' mine' : ''}` }, pond, flowers, row);
 }
@@ -673,8 +745,28 @@ function seatPlate(v, s) {
     h('div', { class: 'plate-wind' + (s === v.dealer ? ' dealer' : '') }, WIND_ZH[p.seatWind], h('small', {}, 'ESWN'[p.seatWind])),
     h('div', { class: 'plate-body' },
       h('div', { class: 'plate-name' }, st.name, s === v.you ? ' (you)' : ''),
-      h('div', { class: 'plate-score' + (st.score < 0 ? ' neg' : '') }, st.score.toLocaleString()),
-      h('div', { class: 'plate-status' }, [s === v.dealer ? 'Dealer' : '', status, p.flowers.length ? `${p.flowers.length} flower${p.flowers.length > 1 ? 's' : ''}` : ''].filter(Boolean).join(' · '))));
+      h('div', { class: 'plate-line' },
+        h('span', { class: 'plate-score' + (st.score < 0 ? ' neg' : '') }, st.score.toLocaleString()),
+        h('span', { class: 'plate-status' }, [s === v.dealer ? 'Dealer' : '', status].filter(Boolean).join(' · '))),
+      p.flowers.length ? h('div', { class: 'plate-flowers' }, `${p.flowers.length} flower${p.flowers.length > 1 ? 's' : ''}`) : null));
+}
+
+// Upper-left: players ranked by score, with the last hand's change. Click for the full score sheet.
+function leaderboard(v) {
+  const last = v.history?.[v.history.length - 1];
+  const rows = v.seats.map((s, i) => ({ ...s, i })).sort((a, b) => b.score - a.score);
+  const roundNames = ['East', 'South', 'West', 'North'];
+  return h('div', { class: 'leaderboard', title: 'Show all scores', onclick: () => { S.overlay = 'scores'; render(); } },
+    h('div', { class: 'lb-head' }, h('span', {}, 'Scores'), h('span', { class: 'muted' }, `${roundNames[v.roundWind]} round · Hand ${v.handNo}`)),
+    ...rows.map((r, n) => {
+      const d = last ? last.payments[r.i] : 0;
+      return h('div', { class: 'lb-row' + (r.i === v.you ? ' me' : '') },
+        h('span', { class: 'lb-rank' }, n + 1),
+        h('span', { class: 'lb-wind' }, WIND_ZH[v.players[r.i].seatWind]),
+        h('span', { class: 'lb-name' }, r.i === v.you ? `${r.name} (you)` : r.name),
+        h('span', { class: 'lb-delta ' + (d > 0 ? 'pos' : d < 0 ? 'neg' : '') }, d ? (d > 0 ? '+' : '') + d : ''),
+        h('span', { class: 'lb-score' + (r.score < 0 ? ' neg' : '') }, r.score.toLocaleString()));
+    }));
 }
 
 function logBox() {
@@ -800,21 +892,39 @@ function layoutGame() {
   stage.style.setProperty('--t', `${t}px`);
   stage.classList.toggle('narrow', overlay);
   const colL = overlay ? 8 : left - col - 12, colR = overlay ? W - col - 8 : left + Sz + 12;
-  const place = (sel, x, y, w) => { const el = stage.querySelector(sel); if (el) Object.assign(el.style, { left: `${x}px`, top: `${y}px`, width: `${w}px` }); };
-  place('.plate.pos-t', colL, top + 8, col);
-  place('.plate.pos-l', colL, top + Sz / 2 - 40, col);
-  place('.plate.pos-r', colR, top + Sz / 2 - 40, col);
-  place('.plate.pos-b', colL, top + Sz - 92, col);
-  const log = stage.querySelector('.logbox');
-  if (log) {
-    const ltop = top + Sz / 2 + 60, lbot = top + Sz - 104;
-    Object.assign(log.style, { left: `${colL}px`, top: `${ltop}px`, width: `${col}px`, height: `${Math.max(60, lbot - ltop)}px`, display: overlay ? 'none' : '' });
-    log.scrollTop = log.scrollHeight;
+  const place = (sel, x, y, w) => { const el = stage.querySelector(sel); if (el) Object.assign(el.style, { left: `${x}px`, top: `${y}px`, width: `${w}px` }); return el; };
+  // Name plates: compact, two per side. Left: leaderboard (top), left player, you. Right: top player, right player, log, actions.
+  const pw = Math.min(col, 220);
+  const pxL = overlay ? 8 : left - pw - 12, pxR = overlay ? W - pw - 8 : left + Sz + 12;
+  const plateH = 58;
+  // Plates size to their text; left-side plates are right-aligned against the table.
+  const plate = (sel, side, y) => {
+    const el = stage.querySelector(sel); if (!el) return;
+    Object.assign(el.style, { top: `${y}px`, width: '', maxWidth: `${pw}px` });
+    if (side === 'L') Object.assign(el.style, { left: '', right: `${overlay ? W - 8 - pw : W - (left - 12)}px` });
+    else Object.assign(el.style, { right: '', left: `${pxR}px` });
+  };
+  plate('.plate.pos-t', 'R', top + 8);
+  plate('.plate.pos-l', 'L', top + Sz / 2 - plateH / 2);
+  plate('.plate.pos-r', 'R', top + Sz / 2 - plateH / 2);
+  plate('.plate.pos-b', 'L', top + Sz - plateH - 8);
+  const board = stage.querySelector('.leaderboard');
+  if (board) {
+    Object.assign(board.style, { left: `${colL}px`, top: `${top + 8}px`, width: `${col}px`, maxHeight: `${Math.max(80, Sz / 2 - plateH / 2 - 24)}px`, display: overlay ? 'none' : '' });
   }
   const ap = stage.querySelector('.actionpanel');
+  let apTop = H - 8;
   if (ap) {
     const w = overlay ? Math.min(W - 16, 460) : col;
-    Object.assign(ap.style, { width: `${w}px`, left: `${overlay ? W - w - 8 : colR}px`, top: '', bottom: `${overlay ? 8 : Math.max(8, H - (top + Sz))}px` });
+    const bottom = overlay ? 8 : Math.max(8, H - (top + Sz));
+    Object.assign(ap.style, { width: `${w}px`, left: `${overlay ? W - w - 8 : colR}px`, top: '', bottom: `${bottom}px` });
+    apTop = H - bottom - ap.offsetHeight;
+  }
+  const log = stage.querySelector('.logbox');
+  if (log) {
+    const ltop = top + Sz / 2 + plateH / 2 + 12, lbot = apTop - 12;
+    Object.assign(log.style, { left: `${colR}px`, top: `${ltop}px`, width: `${col}px`, height: `${Math.max(60, lbot - ltop)}px`, display: overlay ? 'none' : '' });
+    log.scrollTop = log.scrollHeight;
   }
 }
 

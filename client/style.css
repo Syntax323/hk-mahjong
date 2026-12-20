@@ -151,15 +151,18 @@ table.grid tr.total td { font-weight: 700; border-bottom: none; }
 .cwall { font: 600 calc(var(--t) * .62)/1.1 var(--font); color: #7cc9bb; font-variant-numeric: tabular-nums; }
 .csub { font-size: calc(var(--t) * .2); color: var(--muted); }
 
-.plate { position: absolute; display: flex; background: var(--panel); border: 1px solid #3b3e43; border-radius: 4px; overflow: hidden; min-height: 64px; }
+.plate { position: absolute; display: flex; width: max-content; background: var(--panel); border: 1px solid #3b3e43; border-radius: 4px; overflow: hidden; }
 .plate.turn { border-color: var(--gold); }
-.plate-wind { flex: none; width: 52px; display: flex; align-items: center; justify-content: center; background: #2d2f32; font: 700 24px/1 "Microsoft JhengHei", "PingFang TC", "Noto Sans CJK TC", serif; }
+.plate-wind { flex: none; width: 38px; font-size: 19px !important; display: flex; align-items: center; justify-content: center; background: #2d2f32; font: 700 24px/1 "Microsoft JhengHei", "PingFang TC", "Noto Sans CJK TC", serif; }
 .plate-wind.dealer { background: var(--red); color: #fff; }
-.plate-body { padding: 6px 10px; min-width: 0; }
-.plate-name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.plate-score { color: var(--gold); font-weight: 600; font-variant-numeric: tabular-nums; }
+.plate-body { padding: 5px 12px 5px 9px; min-width: 0; line-height: 1.3; }
+.plate-name { font-weight: 600; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.plate-score { color: var(--gold); font-weight: 600; font-size: 13px; font-variant-numeric: tabular-nums; }
 .plate-score.neg { color: #ef7d7d; }
-.plate-status { color: var(--muted); font-size: 12px; min-height: 16px; }
+.plate-status { color: var(--muted); font-size: 11px; white-space: nowrap; }
+.plate-status:empty { display: none; }
+.plate-line { display: flex; gap: 8px; align-items: baseline; white-space: nowrap; }
+.plate-flowers { color: var(--muted); font-size: 11px; white-space: nowrap; }
 .logbox { position: absolute; background: #111213; border: 1px solid #2f3236; border-radius: 4px; padding: 6px 8px; overflow-y: auto; font-size: 12px; user-select: text; }
 .logline { color: #b9bdc2; padding: 1px 0; }
 .logline.call { color: #e8d48a; } .logline.win { color: #7fdc98; font-weight: 600; } .logline.sys { color: #7f858c; } .logline.chat { color: #9ecbff; }
@@ -214,3 +217,33 @@ table.grid tr.total td { font-weight: 700; border-bottom: none; }
 .sortorder { display: flex; flex-direction: column; gap: 4px; }
 .sortitem { display: flex; align-items: center; gap: 8px; color: var(--text); }
 .sortitem span { min-width: 120px; }
+
+/* leaderboard (upper left) */
+.leaderboard { position: absolute; background: var(--panel); border: 1px solid #3b3e43; border-radius: 4px; padding: 6px 8px; overflow: hidden; cursor: pointer; font-size: 12px; }
+.leaderboard:hover { border-color: #55595f; }
+.lb-head { display: flex; justify-content: space-between; gap: 8px; font-weight: 600; font-size: 13px; padding-bottom: 4px; margin-bottom: 2px; border-bottom: 1px solid var(--line); }
+.lb-head .muted { font-weight: 400; font-size: 11px; }
+.lb-row { display: grid; grid-template-columns: 14px 18px 1fr auto 56px; gap: 6px; align-items: center; padding: 3px 0; }
+.lb-row.me .lb-name { color: #fff; font-weight: 600; }
+.lb-rank { color: var(--muted); text-align: right; }
+.lb-wind { font-family: "Microsoft JhengHei", "PingFang TC", "Noto Sans CJK TC", serif; font-weight: 700; color: #cfcfcf; }
+.lb-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #d4d6d9; }
+.lb-delta { font-size: 11px; font-variant-numeric: tabular-nums; }
+.lb-score { text-align: right; color: var(--gold); font-weight: 600; font-variant-numeric: tabular-nums; }
+.lb-score.neg { color: #ef7d7d; }
+
+/* ---- tile wall (Settings > Display > Show the tile wall) ----
+   Seen from straight above: four walls of 18 stacks (tile width 0.7t), a pinwheel whose left ends overhang
+   the next wall, the whole square turned slightly. Each wall is rotated about the table centre, which sits at
+   (7.23t, -5.37t) from the wall's corner. */
+.table.walled .wall { --rt: calc(var(--t) * .7); --wall-turn: -5deg; will-change: transform; backface-visibility: hidden;
+  position: absolute; left: calc(50% - var(--t) * 7.23); top: calc(50% + var(--t) * 5.37); display: flex; gap: 0; pointer-events: none;
+  transform-origin: calc(var(--t) * 7.23) calc(var(--t) * -5.37); transform: rotate(var(--wall-turn)); }
+.table.walled .stack { position: relative; width: var(--rt); height: calc(var(--rt) * 1.394); flex: none; }
+.table.walled .stack .tile.topface { position: absolute; inset: 0; margin: 0; border-radius: calc(var(--w) * .1);
+  box-shadow: inset 0 0 0 1px rgba(0,0,0,.12), inset 0 0 0 calc(var(--w) * .05) color-mix(in srgb, var(--back) 90%, #fff); }
+/* smaller centre panel and discards so they fit inside the wall */
+.table.walled .center { width: calc(var(--t) * 3.8); height: calc(var(--t) * 3.8); }
+.table.walled .pond { --rt: calc(var(--t) * .72); left: calc(50% - var(--t) * 1.9); top: calc(50% + var(--t) * 1.95); width: calc(var(--t) * 6.85); gap: calc(var(--t) * .04); }
+.table.walled .flowers-in-row { --rt: calc(var(--t) * .6); margin-right: calc(var(--t) * .2); }
+.table.walled .side.mine .flowers-in-row { --rt: calc(var(--t) * .72); }

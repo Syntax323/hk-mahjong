@@ -55,6 +55,7 @@ npm start              # build the web client and start the multiplayer server
   - **Auto discard**: throw the tile you just drew when there is no win or kong to make.
   - **Skip calls**: pass automatically on Pong/Kong/Seung offers. Win offers still show unless Auto win is on.
 - **Settings** (menu bar or main menu): table colour, tile back colour, tile face colour, hand sorting order (e.g. Bamboo, then Dots, then Characters, Winds, Dragons), the gameplay options above, corner labels, hints and sound.
+- Sound: tile clacks, Pong/Seung/Kong/win calls, flowers, the hand reveal, payouts, and a shuffle and dice roll at the start of each hand. Settings has separate switches for sound effects and spoken calls, plus a volume slider. Sources and the file mapping are in `client/sounds/README.txt`. The pack came without a licence file, so check its terms before publishing it.
 - Hints: a green dot marks discards that leave you ready, and when you are ready the side panel lists your waits with the fan each would score.
 
 ## Rules as implemented

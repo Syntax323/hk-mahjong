@@ -16,6 +16,7 @@ const opts = {
 };
 for (const f of ['index.html', 'style.css']) fs.copyFileSync(path.join(root, 'client', f), path.join(out, f));
 fs.cpSync(path.join(root, 'client/tiles'), path.join(out, 'tiles'), { recursive: true });
+fs.cpSync(path.join(root, 'client/sounds'), path.join(out, 'sounds'), { recursive: true });
 
 if (watch) {
   const { context } = await import('esbuild');
